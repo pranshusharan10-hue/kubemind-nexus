@@ -85,7 +85,7 @@ def matrix(profile: str, seed: int = 42, timing: dict | None = None) -> list[Cas
 def describe(profile, seed, timing=None):
     cases = matrix(profile, seed, timing)
     seconds = sum(c.baseline+c.incident+c.recovery+70 +
-                  (60 if c.family in ("revision", "rollout", "distractor") else 0) for c in cases)
+                  (105 if c.family in ("revision", "rollout", "distractor") else 0) for c in cases)
     return {"schema_version": 1, "profile": profile, "seed": seed, "count": len(cases),
             "estimated_seconds": seconds, "estimated_storage_mib": len(cases)*2,
             "cases": [json.loads(c.model_dump_json()) | {"id": c.key} for c in cases]}

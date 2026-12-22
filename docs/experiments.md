@@ -16,27 +16,43 @@ The controller verifies kind node ownership, project kubeconfig, API context, na
 
 Application interventions expire within 120 seconds, even if the controller vanishes. The revision variant expires after 120 seconds using an absolute deadline. The loopback server is inactive by default and automatically releases memory. A harmless revision uses a performance-neutral variant. The distractor pairs a payment rollout with inventory latency. Steady, burst, rollout and normal variation controls remain evaluator-labelled negative controls.
 
-A SQLite exclusive lock under ignored .lab/ guards experiment operations and automatically releases when its process exits. Rollout journals are persisted before mutation. On resume, the controller reconciles journals and clears temporary interventions before verifying readiness; it refuses ownership mismatches. Never run manual lab up/down while experiments are active. Use Ctrl+C to stop the runner; then cleanup/resume. The cluster is retained after an experiment.
+A SQLite exclusive lock under ignored .lab/ guards experiment operations and automatically releases when the process exits, including termination. The persistent lock database file is normal; its presence alone is never proof of an active controller. Acquisition retries transient SQLite contention for two seconds. Busy/locked results are distinguished from filesystem/SQLite open or transaction errors. Keep the lock file intact; process identity and the OS-held lock matter more than a PID or file timestamp. Rollout journals capture the pre-intervention pod-template fingerprint, deployment UID and revision before mutation. Rollout/rollback waits retry bounded readiness checks and verify the observed generation and replica availability. Rollback removes only the recorded variant values and verifies the restored template before removing the journal. On resume, the controller reconciles journals and clears temporary interventions before verifying readiness; it refuses ownership or unrelated configuration changes. Never run manual lab up/down while experiments are active. Use Ctrl+C to stop the runner; then cleanup/resume. The cluster remains available.
 
 ## Profiles and commands
 
 ```powershell
 & .venv/Scripts/kubemind.exe experiments doctor
 & .venv/Scripts/kubemind.exe experiments plan --profile full
-& .venv/Scripts/kubemind.exe experiments run --profile smoke
-& .venv/Scripts/kubemind.exe experiments run --profile pilot
-& .venv/Scripts/kubemind.exe experiments run --profile full
-& .venv/Scripts/kubemind.exe experiments status
-& .venv/Scripts/kubemind.exe experiments resume --retry-failed
-& .venv/Scripts/kubemind.exe experiments validate
-& .venv/Scripts/kubemind.exe experiments report
-& .venv/Scripts/kubemind.exe experiments report --profile full --split test
+& .venv/Scripts/kubemind.exe experiments status --profile full --seed 42
+& .venv/Scripts/kubemind.exe experiments validate --profile full --seed 42
+& .venv/Scripts/kubemind.exe experiments report --profile full --seed 42
+& .venv/Scripts/kubemind.exe experiments status --profile pilot --seed 42
 & .venv/Scripts/kubemind.exe experiments cleanup
 ```
 
-Smoke has three cases. Pilot has ten cases covering all five fault families, four controls and a separate distractor. Full contains 60 factorial fault cases (5 families × 3 targets × 2 traffic profiles × 2 repeats) plus 12 healthy controls. Full is randomized by default seed 42. Set --seed to create an independent schedule. The plan is deterministic, with independent workload seeds and varied allowed intensities and baseline/incident durations. Use --baseline-seconds, --incident-seconds and --recovery-seconds on plan/run to override bounded durations. Resume preserves prior configuration. Default full schedule estimates about 14,490 seconds (4 h 2 min) excluding variable rollout and infrastructure overhead, and 144 MiB compressed storage as a conservative planning allowance. Measured smoke data projects approximately 32 MiB of compressed telemetry and 297 MiB of SQLite indexes for 72 comparable cases. Budget at least 0.5 GiB for variable volume and index overhead.
+Smoke has three cases. Pilot has ten cases covering all five fault families, four controls and a separate distractor. Full contains 60 factorial fault cases (5 families × 3 targets × 2 traffic profiles × 2 repeats) plus 12 healthy controls. Full is randomized by default seed 42. Set --seed to create an independent schedule. The plan is deterministic, with independent workload seeds and varied allowed intensities and baseline/incident durations. Use --baseline-seconds, --incident-seconds and --recovery-seconds on plan/run to override bounded durations. Resume preserves prior configuration. Default full schedule estimates about 15,165 seconds (4 h 13 min) including one nominal stabilization gate per rollout case, excluding variable retries and infrastructure overhead, and 144 MiB compressed storage as a conservative planning allowance. Measured smoke data projects approximately 32 MiB of compressed telemetry and 297 MiB of SQLite indexes for 72 comparable cases. Budget at least 0.5 GiB for variable volume and index overhead.
 
-Each case warms up, starts the recorder, measures 40–50 seconds baseline, 30–40 seconds intervention/control and 40 seconds recovery, with a five-second scrape interval and trace drain. Real traffic is bounded and each phase has its own deterministic seed. The controller logs progress and incrementally saves checkpoints before capture and after each phase. Cases already valid are skipped. Resume retries interrupted cases automatically; --retry-failed also retries invalid/limited cases, with a new opaque UUID and previous attempts retained. --retain-bundles optionally preserves a separate exported compressed bundle for each attempt; underlying recordings always remain in the existing storage. The default records measured export size and removes only the temporary duplicate export.
+Each case warms up, starts the recorder, measures 40–50 seconds baseline, 30–40 seconds intervention/control and 40 seconds recovery, with a five-second scrape interval and trace drain. Revision, harmless-rollout and distractor cases now verify rollback configuration, record five seconds of transition traffic separately, and require a clean 35-second stabilization window (30-second Prometheus rate window plus one five-second scrape). A second bounded stabilization attempt is allowed after two seconds of backoff. Each attempt checks zero failed traffic requests, gateway median latency within 100 ms of baseline, workload readiness and raw Prometheus request-counter scrape timestamps newer than the clean-window start plus 30 seconds. Scrapes must be healthy and no more than ten seconds old. Measured recovery begins only after the gate passes and still requires zero failed requests and independent phase telemetry verification. Transition failures and missing samples remain visible in the capture and evaluator diagnostics, and a partial recording stays limited even when recovery is independently verified. Rollback journals, probe timings and trace/metric evidence are persisted on failures.
+
+Real traffic is bounded and each phase has its own deterministic seed. The controller logs progress and incrementally saves checkpoints before capture and after each phase. Cases with any retained valid attempt are skipped. Resume retries interrupted cases automatically; `--retry-failed` also retries invalid/limited cases, with a new opaque UUID and previous attempts retained. Explicit profile and seed selection targets the exact saved checkpoint; resume, status, validation and reporting reject missing checkpoints. Unqualified selection uses the saved latest profile/seed. `--retain-bundles` optionally preserves a separate exported compressed bundle for each attempt; underlying recordings always remain in the existing storage. The default records measured export size and removes only the temporary duplicate export.
+
+Use this independent bounded diagnostic to reproduce the recorded Payment revision failure. The source checkpoint and latest pointer are untouched and the diagnostic recording is excluded from all research splits.
+
+```powershell
+& .venv/Scripts/kubemind.exe experiments diagnose-revision --profile full --seed 42 --run-id 5376c09c-c80e-4573-aa66-dca944a93456
+```
+
+### Deferred complete study
+
+After engineering implementation of Phases 4, 5 and 6, run the following standalone commands. Existing recorded telemetry and deterministic fixtures support engineering in the meantime.
+
+```powershell
+& .venv/Scripts/kubemind.exe experiments resume --profile full --seed 42 --retry-failed
+& .venv/Scripts/kubemind.exe experiments validate --profile full --seed 42
+& .venv/Scripts/kubemind.exe experiments report --profile full --seed 42
+```
+
+Subsequent phases must expose independent PowerShell CLI entry points for model training and benchmarking, using explicit dataset/seed selection and development-only labels. After complete dataset validation and model selection, run the held-out baseline evaluation with `experiments report --profile full --seed 42 --split test` and the corresponding final evaluation command implemented in the later engineering phases. Final research results remain explicitly pending full dataset generation and validation.
 
 ## Dataset and quality
 
@@ -48,7 +64,9 @@ The deterministic split groups complete independent cases and their retained val
 
 ## Baselines
 
-Both rank from the identical available replay snapshot, a maximum 120-second history, and a fixed evaluation horizon 25 seconds after confirmed intervention/control window start (capped at actual intervention end). Maximum severity uses the existing Phase 1 investigator. Earliest onset reconstructs successive five-second snapshots and ranks sustained anomalies by first observed detection, breaking ties by service ID. No label or intervention timestamp is passed to either ranking function. The evaluator alone selects horizon and computes localization and delay. Top-1/Top-3/MRR count abstentions/missed localization as zero and exclude invalid interventions. Reports include detection coverage, abstentions, conditional accuracy, healthy alert episodes per monitored hour, first post-onset sustained detection time, latency and group breakdowns. They are written as JSON and Markdown in the ignored evaluator directory.
+Both rank from the identical available replay snapshot, a maximum 120-second history, and a fixed evaluation horizon 25 seconds after confirmed intervention/control window start (capped at actual intervention end). Maximum severity uses the existing Phase 1 investigator. Earliest onset reconstructs successive five-second snapshots and the exact final horizon and ranks sustained anomalies by first observed detection, breaking ties by service ID. The evaluator alone selects horizon and computes localization and delay; ranking functions receive no label or intervention timestamp. Top-1/Top-3/MRR count abstentions/missed localization as zero and exclude invalid interventions.
+
+Version 2 reports distinguish `anomaly_detected` and `anomaly_detection_coverage` (actual post-onset alerts anywhere through the horizon) from `diagnoses_available` and `diagnosis_coverage` (a nonempty ranking available at the horizon). Anomaly and diagnostic misses are counted separately. `mean_first_anomaly_detection_seconds` uses actual post-onset alerts only, including transient alerts followed by an abstention. The legacy fields `detected`, `detection_coverage` and `missed_incidents` continue to mean final diagnosis availability; `mean_first_detection_seconds` includes only diagnosed cases with measured post-onset alerts, with `timed_diagnoses` as the denominator. A missing alert does not contribute a fictitious time. Reports include profile/seed, included/held-out counts, abstentions, conditional accuracy, healthy alert episodes, execution latency and group breakdowns. JSON and Markdown live in the ignored evaluator directory. A partial development report is preliminary engineering evidence.
 
 ## Verification
 

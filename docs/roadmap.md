@@ -9,3 +9,5 @@
 
 Each phase is independently verified before the next begins.
 
+Engineering of Phases 4–6 uses existing recorded telemetry and deterministic fixtures. The full 72-case research dataset is generated and validated afterward by resuming the saved full-42 checkpoint. Training, benchmarking and final held-out evaluation must be independently runnable through standalone CLI commands in PowerShell. Final research results remain pending until the complete dataset has been generated and validated.
+

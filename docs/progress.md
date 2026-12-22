@@ -154,7 +154,7 @@ Implementation map: lab/faults.py and lab/workload.py provide bounded mechanisms
 
 ### Phase 4 preparation
 
-Generate the full matrix independently with experiments run --profile full; validate and inspect quality distributions before model development. Keep the existing run-level stratified splits and separate evaluator label files. Compare graph/ML methods against severity and earliest-onset on development only, then explicitly evaluate held-out test data. Preserve dual-time replay, real/synthetic provenance, invalid-case exclusion and missed detection credit. No Phase 4 graph or learning functionality has been implemented.
+The revised execution strategy defers the full research matrix until engineering implementation of Phases 4, 5 and 6 is complete. Further engineering uses existing recorded telemetry and deterministic fixtures. Preserve run-level stratified splits, independent evaluator labels, dual-time replay, real/synthetic provenance, invalid-case exclusion and missed detection credit. The existing full-42 checkpoint will be resumed later using explicit profile and seed selection. Subsequent phases must provide standalone PowerShell-accessible CLI commands for dataset generation, ML training, benchmarking and final held-out evaluation. Final research results remain pending complete dataset generation and independent validation. Phase 4 implementation is pending.
 ### Additional bounded live mechanism checks
 
 These checks exercised actual Kubernetes workloads after completing the three dataset cases; they are not additional valid dataset cases or benchmark samples.
@@ -169,3 +169,60 @@ All five fault families received real Kubernetes verification: latency and error
 Final independent resume verification skipped all three completed cases: the store remained at eight total runs, with three valid smoke attempts. Doctor reported all seven deployments ready, 115.11 GiB host disk free, and process inspection showed zero matching port-forwards and zero rollback journals. Git check-ignore verified the reference deck, data/experiments, lab kubeconfig/lock and tool exclusions; no protected paths were tracked.
 
 Final persisted count: 1,719 unique real traces. The SQLite index occupied 19,054,592 bytes for 38,517 observations across existing runs. Extrapolating observed smoke volume and index bytes per row gives approximately 297 MiB of SQLite index for the 72-case dataset, plus approximately 32 MiB of compressed telemetry (329 MiB combined). Allow at least 0.5 GiB for variable volume/index overhead; the controller still requires 5 GiB free for safety.
+
+## Phase 3 corrective verification and revised execution strategy
+
+### Existing research checkpoints
+
+The user began the full-42 and pilot-42 profiles after Phase 3 smoke verification. Their recordings and checkpoints were retained exactly. The full profile and additional pilot data collection are now deferred until the engineering implementation of Phases 4, 5 and 6 is complete.
+
+| Profile | Planned | Attempted | Completed | Valid | Invalid | Pending | Remaining | Valid held-out |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| full-42 | 72 | 3 | 3 | 2 | 1 | 69 | 70 | 0 |
+| pilot-42 | 10 | 3 | 3 | 2 | 1 | 7 | 8 | 0 |
+
+Full-42 valid cases are Checkout memory (9,177 observations) and Checkout latency (9,501). The third Payment revision case was recovery_failed (run 5376c09c-c80e-4573-aa66-dca944a93456, 10,735 observations). Pilot-42 valid cases are Payment CPU and Inventory revision; its third harmless Payment rollout was recovery_failed (run efcffff1-14f2-4042-a7ea-7b8415293941). All ten pilot cases are assigned development/train, with zero planned held-out cases. The two included development runs were the two valid completed cases; the other seven were never attempted.
+
+### Actual recovery failure investigation
+
+Historical full-42 Payment revision advanced from revision 7 to 8 and returned to ready revision 9. Payment median server latency was 1.409 ms at baseline, 252.341 ms under fault, and 1.450 ms during recovery. Gateway recovery had 227/230 successful requests and a 1.304% error fraction. The three Gateway HTTP 502s occurred 0.043, 0.228 and 0.425 seconds after recovery began. Their Checkout-to-Payment client spans had error status without an HTTP response, while no Payment server span appeared in those traces. Gateway-to-Checkout returned 503. There were no Gateway errors in the final ten seconds. The exact underlying transport fault (stale upstream connection versus endpoint convergence) cannot be established from sanitized spans. The observed cause of the recorded failure was the controller's zero-failed-request Boolean over a recovery window that began immediately after rollout readiness. The transient failures were real; sustained workload recovery was healthy. The existing criteria were not changed retrospectively.
+
+The pilot harmless rollout had one identical downstream transport failure 0.072 s into recovery (196/197 successful, 0.508% failure), explaining its stop. Historical Prometheus Gateway recovery P95 was still approximately 486 ms in the first full-run recovery poll and zero-error rates emerged only after the rolling 30-second window aged out. Neither deployment readiness nor an instant-vector evaluation timestamp alone establishes fresh recovery.
+
+### Corrective engineering
+
+- Rollout/rollback waits are bounded and retried with backoff. Readback requires the current observed generation, updated/ready/available replicas and correct deployment UID. The rollback journal stores a pre-rollout template fingerprint and revision; exact restoration is checked before clearing the journal. Interrupted applied mutations are reconciled from readback without repeating a successful patch, and unrelated template changes are rejected.
+- Revision/harmless-rollout/distractor cases record a separate five-second transition stage, then require a full 35-second zero-error stabilization traffic window (30-second rate plus five-second scrape interval). A second bounded attempt is available. Raw scrape timestamps must be newer than the clean window start plus 30 seconds, healthy and at most ten seconds old. The start of the strict measured recovery is after the verified gate. Its zero-failed-request, readiness and latency checks remain intact. Independent recovery validation also requires restored-revision workload samples and fresh Gateway/target metric observations. Span attribution for new verified recovery cases uses whole spans within each phase. Actual monotonic traffic duration controls the gate despite small wall-clock jitter.
+- Failed gate details, transition traffic, readiness retries, restored template hashes, phase telemetry counts and actual recovery results are persisted. Recording completeness stays a separate strict validity criterion. A real missed scrape during transition still produces limited_telemetry even if recovery is verified.
+- The existing zero-byte SQLite lock file was normal. Atomic acquisition succeeded during inspection and there were no matching active experiment processes. No stale lock existed at inspection. The earlier error cannot be reconstructed because the old implementation labelled every SQLite OperationalError as an active controller. Acquisition now waits briefly for contention, distinguishes real busy/locked errors from open/transaction failures, and explicitly rolls back/closes it. No lock file is deleted, and OS ownership does not rely on a reusable PID. Offline tests verify active cross-process locking and release on process termination, exception and interruption.
+- Explicit profile/seed selection is supported for status, resume, report and validation. Missing saved checkpoints are rejected. Any previously valid case is skipped even if later attempted history exists; only the first valid independent result is included in split/evaluation, and all attempt history is preserved. Reports are serialized with controller operations, while status is read-only.
+- Reports now separate actual post-onset anomaly alerts from diagnostic rankings present at the fixed horizon. The exact horizon is included in onset scanning. Legacy detection/miss fields refer to horizon diagnosis availability; the legacy mean first detection time includes diagnosed cases with observed alerts only. Independent anomaly coverage/misses and mean first anomaly time use observed post-onset alerts. The full-42 Checkout memory example had an anomaly alert at 5.959799 s but no severity diagnosis available at the horizon. Diagnosis coverage is 0/1 with a null conditional mean, while anomaly detection coverage is 1/1 with that actual alert time.
+
+### Bounded reproduction of the same full-42 Payment revision configuration
+
+Both diagnostics reused the exact original configuration (Payment, burst, 250 ms variant, original case/workload seeds, 50/40/40-second measured windows). Diagnostic checkpoints are separate from the research schedule; neither result is included in research splits.
+
+| Diagnostic | dcc9d25a-8eab-4b4b-8c35-ee4d39d06fb0 | 0fc07e27-348e-446a-bef4-b432c9be35dc |
+| --- | ---: | ---: |
+| Applied -> restored revision | 10 -> 11 | 12 -> 13 |
+| Original/restored template SHA-256 matched | Yes | Yes |
+| Transition requests/errors | 29/0 | 29/0 |
+| Stabilization requests/errors | 201/0 | 201/0 |
+| Fresh scrape checks (all four services) | Passed | Passed |
+| Measured recovery requests/errors | 230/0 | 230/0 |
+| Target baseline/incident/recovery median ms | 1.482 / 252.398 / 1.454 | 1.471 / 252.489 / 1.453 |
+| Gateway baseline/recovery median ms | 19.778 / 19.714 | 19.957 / 19.964 |
+| Observations | 13,711 | 13,745 |
+| Recovery independently verified | Yes | Yes |
+| Capture quality | limited_telemetry | valid |
+
+The first diagnostic recording had one genuine Payment scrape outage during the rollback transition. All four services had 8/8 expected measured recovery CPU/error/latency/throughput/RSS measurements. Its quality status was kept limited; the corrected independent reassessment confirmed recovery with eight restored ready samples and eight fresh error/latency samples each for Gateway and Payment. The second bounded repetition restored revision 13, verified all measured recovery evidence and complete source coverage, and passed full validity. Both diagnostic artifacts were preserved. Hash checks confirmed the original full/pilot/smoke manifests, split manifests and latest pointer remained byte-for-byte unchanged. The complete matrix was not resumed.
+
+### Deferred research execution
+
+Use existing real recordings and deterministic fixtures for engineering Phases 4–6. Final research results remain explicitly pending until the complete 72-case dataset is generated and validated. Expose model training, benchmarking and final held-out evaluation as separate PowerShell-accessible commands when implementing those phases. The deferred dataset restart command is:
+
+    & .venv/Scripts/kubemind.exe experiments resume --profile full --seed 42 --retry-failed
+
+This targets the existing research checkpoint, skips its two valid cases, retries the failed case with a new opaque run ID, and continues pending cases. It must be run after the engineering phases. Use explicit full/42 for status, validation and reports. The updated nominal full-matrix estimate is 15,165 seconds (about 4 h 13 min), including one nominal stabilization gate per rollout case; retries and variable overhead can increase it. Existing captures remain available for fixture-driven development.
+Final verification: Ruff passed; **55 offline tests passed** (all 40 existing tests and 15 corrective regressions). The actual full-42 and pilot-42 validators reproduced all six saved statuses. Corrected version-2 report regeneration retained two included development runs in each profile; the full-42 memory severity row now has anomaly coverage 1/1, diagnosis availability 0/1, first anomaly time 5.959799 s and null conditional mean first detection time. Hash checks verified 12 original checkpoints, progress logs, label/split manifests and latest pointer remained unchanged; both diagnostic checkpoints and their actual recordings are separate. Doctor reported all seven workloads ready, zero project port-forwards and zero pending rollback journals. Git exclusions for the presentation, checkpoints/diagnostics, kubeconfig and lock passed. Neither diagnostic counts toward the full research matrix. Final research results remain explicitly pending.

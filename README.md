@@ -81,12 +81,11 @@ The local lab supports bounded application latency, errors, CPU computation, con
 & .venv/Scripts/kubemind.exe lab up
 & .venv/Scripts/kubemind.exe experiments doctor
 & .venv/Scripts/kubemind.exe experiments plan --profile full
-& .venv/Scripts/kubemind.exe experiments run --profile smoke
-& .venv/Scripts/kubemind.exe experiments run --profile pilot
-& .venv/Scripts/kubemind.exe experiments run --profile full
+& .venv/Scripts/kubemind.exe experiments status --profile full --seed 42
+& .venv/Scripts/kubemind.exe experiments validate --profile full --seed 42
 ```
 
-The full profile is a long-running 72-case study, independent of Codex. Use experiments status, experiments resume --retry-failed, experiments validate, experiments report and experiments cleanup. Holdout reports require --split test. Valid real recordings use the existing telemetry store; evaluator labels and checkpoints are under the ignored data/experiments/v1 directory.
+The 72-case research study is deferred until the engineering implementation of Phases 4, 5 and 6 is complete. Engineering uses existing recorded telemetry and deterministic fixtures. The existing full-42 checkpoint is retained. When ready for deferred dataset generation, `experiments resume --profile full --seed 42 --retry-failed` skips valid cases and retries failed cases. See the experiment guide for bounded standalone revision diagnostics. Holdout reports require `--split test`. Valid real recordings use the existing telemetry store; evaluator labels and checkpoints are under the ignored data/experiments/v1 directory. Final research results remain pending full dataset generation and validation.
 
 ## API
 

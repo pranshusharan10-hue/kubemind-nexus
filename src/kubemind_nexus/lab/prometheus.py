@@ -7,6 +7,9 @@ from ..models import Measurement, Metric, Source, UNITS
 from .http import get_json
 from .infrastructure import NAMESPACE, SERVICES, LabError
 
+# The lab ConfigMap scrapes every five seconds; rate queries use 30-second windows.
+SCRAPE_INTERVAL_SECONDS = 5
+RATE_WINDOW_SECONDS = 30
 REQUEST_RATE = "sum by (service) (rate(shop_requests_total[30s]))"
 ERROR_RATE = ('sum by (service) (rate(shop_requests_total{outcome="error"}[30s]))'
               f" / ({REQUEST_RATE} > 0)")
@@ -76,6 +79,37 @@ def scrape_health(base: str) -> dict[str, bool]:
     targets = payload["data"]["activeTargets"]
     return {service: any(t["labels"].get("service") == service and t["health"] == "up"
                          for t in targets) for service in SERVICES}
+
+
+def recovery_freshness(base: str, newer_than: datetime) -> dict:
+    """Check raw scrape timestamps, rather than instant-vector evaluation timestamps."""
+    health = scrape_health(base)
+    payload = get_json(base, "/api/v1/query", {
+        "query": "min by (service) (timestamp(shop_requests_total))",
+    })
+    if payload.get("status") != "success" or payload.get("data", {}).get("resultType") != "vector":
+        raise LabError("Prometheus scrape timestamp query unavailable")
+    checked = datetime.now(UTC)
+    samples = {}
+    for sample in payload["data"]["result"]:
+        service = sample["metric"].get("service")
+        if service not in SERVICES:
+            continue
+        # The *value* of timestamp() is the raw sample timestamp. The vector's
+        # timestamp is query evaluation time and cannot prove scrape freshness.
+        raw = float(sample["value"][1])
+        if not isfinite(raw):
+            continue
+        timestamp = datetime.fromtimestamp(raw, UTC)
+        age = (checked-timestamp).total_seconds()
+        samples[service] = {
+            "scraped_at": timestamp.isoformat(), "age_seconds": age,
+            "fresh": bool(health[service] and timestamp >= newer_than
+                          and 0 <= age <= 2*SCRAPE_INTERVAL_SECONDS),
+        }
+    return {"checked_at": checked.isoformat(), "newer_than": newer_than.isoformat(),
+            "samples": samples, "scrape_health": health,
+            "ready": all(samples.get(service, {}).get("fresh", False) for service in SERVICES)}
 
 
 def collect(base: str, run_id: UUID) -> tuple[list[Metric], list[str]]:
