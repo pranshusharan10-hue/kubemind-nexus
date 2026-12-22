@@ -1,8 +1,9 @@
-﻿from datetime import timedelta
+import asyncio
+from datetime import timedelta
 from uuid import uuid4
 
 import pytest
-from fastapi.testclient import TestClient
+import httpx
 from pydantic import ValidationError
 
 from kubemind_nexus.anomaly import Status, detect
@@ -159,25 +160,30 @@ def test_api(tmp_path, generated):
     run, items, truth = generated
     Store(tmp_path).ingest(run, items)
     TruthStore(tmp_path / "evaluation").save(truth)
-    with TestClient(create_app(tmp_path)) as client:
-        assert client.get("/health").status_code == 200
-        assert client.get("/openapi.json").status_code == 200
-        assert len(client.get("/api/v1/runs").json()) == 1
-        prefix = f"/api/v1/runs/{run.run_id}"
-        assert client.get(prefix).json()["source"] == "synthetic"
-        params = {"at": "2025-01-01T00:02:30Z"}
-        for route in ("services", "metrics", "traces", "events", "deployments",
-                      "replay", "anomalies", "investigation"):
-            response = client.get(f"{prefix}/{route}", params=params)
-            assert response.status_code == 200, response.text
-            assert truth.scenario not in response.text
-        metrics = client.get(f"{prefix}/metrics", params=params | {
-            "limit": 2, "service": "inventory",
-        }).json()
-        assert len(metrics) == 2 and all(m["service"] == "inventory" for m in metrics)
-        assert client.get(f"{prefix}/metrics").status_code == 422
-        assert client.get(f"{prefix}/metrics", params={"at": "2025-01-01T00:00:00"}).status_code == 422
-        assert client.get(f"/api/v1/runs/{uuid4()}").status_code == 404
+    async def check():
+        transport = httpx.ASGITransport(app=create_app(tmp_path))
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            assert (await client.get("/health")).status_code == 200
+            assert (await client.get("/openapi.json")).status_code == 200
+            assert len((await client.get("/api/v1/runs")).json()) == 1
+            prefix = f"/api/v1/runs/{run.run_id}"
+            assert (await client.get(prefix)).json()["source"] == "synthetic"
+            params = {"at": "2025-01-01T00:02:30Z"}
+            for route in ("services", "metrics", "traces", "events", "deployments",
+                          "replay", "anomalies", "investigation"):
+                response = await client.get(f"{prefix}/{route}", params=params)
+                assert response.status_code == 200, response.text
+                assert truth.scenario not in response.text
+            metrics = (await client.get(f"{prefix}/metrics", params=params | {
+                "limit": 2, "service": "inventory",
+            })).json()
+            assert len(metrics) == 2 and all(m["service"] == "inventory" for m in metrics)
+            assert (await client.get(f"{prefix}/metrics")).status_code == 422
+            invalid = await client.get(f"{prefix}/metrics", params={"at": "2025-01-01T00:00:00"})
+            assert invalid.status_code == 422
+            assert (await client.get(f"/api/v1/runs/{uuid4()}")).status_code == 404
+
+    asyncio.run(check())
 
 
 def test_cli_workflow(tmp_path, capsys):

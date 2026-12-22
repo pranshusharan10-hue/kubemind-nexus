@@ -5,7 +5,7 @@ from enum import StrEnum
 from statistics import median
 from uuid import UUID
 
-from .models import Contract, Measurement, Metric, Service
+from .models import Contract, Measurement, Metric, Service, Source
 from .replay import Snapshot
 
 
@@ -33,6 +33,12 @@ FLOORS = {
     Measurement.LATENCY: 5.0,
     Measurement.ERROR: 0.015,
 }
+PROCESS_FLOORS = {
+    Measurement.PROCESS_CPU: 0.05,
+    Measurement.PROCESS_RSS: 15_000_000,
+    Measurement.LATENCY: 5.0,
+    Measurement.ERROR: 0.015,
+}
 
 
 def detect(snapshot: Snapshot) -> list[Finding]:
@@ -46,8 +52,9 @@ def detect(snapshot: Snapshot) -> list[Finding]:
             series[item.service, item.measurement].append(item)
     cadence = timedelta(seconds=snapshot.run.sampling_interval_seconds)
     findings = []
+    floors = PROCESS_FLOORS if snapshot.run.source == Source.LOCAL_KUBERNETES else FLOORS
     for service in sorted(services):
-        for measurement, floor in FLOORS.items():
+        for measurement, floor in floors.items():
             samples = sorted(series[service, measurement], key=lambda s: s.event_time)
             # A gap in the latest telemetry is itself evidence of a collection problem.
             last_time = samples[-1].event_time if samples else services[service]

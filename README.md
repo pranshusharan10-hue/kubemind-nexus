@@ -1,8 +1,8 @@
-﻿# KubeMind Nexus
+# KubeMind Nexus
 
 KubeMind Nexus is an open-source-oriented Kubernetes incident investigation platform. Operators face fragmented telemetry when service degradation propagates across dependent workloads. The project aims to reconstruct incident history, identify anomalous services with explainable evidence, and eventually evaluate root cause ranking quantitatively.
 
-This is an independent implementation inspired by an earlier team hackathon concept. Phase 1 uses exclusively synthetic telemetry. The platform is an experimental local statistical baseline.
+This is an independent implementation inspired by an earlier team hackathon concept. The platform supports both deterministic synthetic telemetry and actual recordings from a local Kubernetes lab. It uses an experimental statistical baseline.
 
 ## Current capabilities
 
@@ -11,19 +11,21 @@ This is an independent implementation inspired by an earlier team hackathon conc
 - Six seeded synthetic scenarios, separate evaluator labels, and historical replay using event and arrival times.
 - Median/MAD-based sustained anomaly detection, missing telemetry detection, and explainable suspect ranking.
 - Local CLI and versioned FastAPI routes.
+- Dedicated kind lab with four deployed e-commerce workloads, Prometheus and OpenTelemetry Collector.
+- Bounded normal/burst HTTP traffic, read-only Kubernetes metadata collection, real OTLP traces, and unified multi-source recordings.
 
 ## Setup
 
 Install Python 3.12 and [uv](https://docs.astral.sh/uv/). Windows PowerShell from the repository root:
 
 ```powershell
-& 'C:\Users\Prans\AppData\Local\Programs\Python\Python312\python.exe' -m venv .venv
+py -3.12 -m venv .venv
 uv sync --locked --python .venv\Scripts\python.exe
 & .venv\Scripts\kubemind.exe doctor
 & .venv\Scripts\kubemind.exe demo
 ```
 
-Substitute your own Python 3.12 path on other Windows installations.
+If the Python launcher does not list Python 3.12, invoke your installed Python 3.12 executable by its path. Reuse the existing project-local environment if already configured.
 
 Linux:
 
@@ -55,6 +57,22 @@ Replace RUN_ID with the UUID printed by simulate. The default demo generates an 
 
 The simulation uses a fixed UTC epoch for reproducible time series. Identical seed and configuration reproduce measurement values and span timings; an explicit run ID in the Python generator reproduces all identifiers as well. CLI runs receive fresh opaque UUIDs.
 
+## Phase 2 Kubernetes lab
+
+With Docker Desktop running in Linux container mode, follow [Kubernetes setup and troubleshooting](docs/kubernetes.md) to install verified project-local tools. From the repository root:
+
+```powershell
+& .venv/Scripts/kubemind.exe doctor --lab
+& .venv/Scripts/kubemind.exe lab up
+& .venv/Scripts/kubemind.exe lab status
+& .venv/Scripts/kubemind.exe lab demo --duration 75 --interval 5 --rate 5
+& .venv/Scripts/kubemind.exe lab down
+```
+
+The demo returns a real run ID, per-source completeness, traffic counts, cross-service trace relationships and historical investigation results. Run info and the existing API expose recording metadata. Use lab capture for ambient telemetry or lab traffic for a bounded independent workload. A partial/interrupted capture is saved with its actual status.
+
+The lab uses an ignored project-local kubeconfig. Temporary local forwards are cleaned up after commands and down preserves recorded data. The offline synthetic commands remain usable without Docker.
+
 ## API
 
 Start with `uv run kubemind serve`. Local API at http://127.0.0.1:8000, interactive Swagger at http://127.0.0.1:8000/docs. Telemetry and analysis requests require the timezone-aware `at` replay parameter. For example:
@@ -75,5 +93,5 @@ See [architecture](docs/architecture.md), [development progress](docs/progress.m
 
 ## Limitations
 
-Phase 1 is a single-machine experiment with synthetic sample metrics and representative traces. Missing observations are flagged by expected sampling cadence. Statistical deviations cannot establish causation; gradual and sustained patterns can adapt into the rolling baseline. The gzip batch format and SQLite index target local workloads. Real cluster collection, fault injection, graph reconstruction, advanced ML, dashboard, and external benchmarks are planned in later phases.
+KubeMind Nexus targets a single-machine local lab. Prometheus process measurements differ from container-limit metrics. Trace storage before recording is bounded and can lose data on restart; missing and incomplete evidence is explicitly reported. Statistical deviations cannot establish causation, and sustained patterns can adapt into the rolling baseline. Fault injection, graph reconstruction, advanced ML, dashboard and external benchmarks are planned in later phases.
 

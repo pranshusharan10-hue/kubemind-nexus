@@ -1,10 +1,20 @@
-﻿# Architecture
+# Architecture
 
 KubeMind Nexus is a modular monolith with separate ingestion, indexed storage, replay, investigation, evaluation and API layers.
 
 ```mermaid
 flowchart TD
     S[Synthetic generator] --> I[Ingestion]
+    T[Bounded traffic] --> G1[Gateway]
+    G1 --> C1[Checkout]
+    C1 --> P1[Payment]
+    C1 --> I1[Inventory]
+    G1 & C1 & P1 & I1 --> P[Prometheus]
+    G1 & C1 & P1 & I1 --> O[OTel Collector]
+    O --> B[Bounded trace receiver]
+    K[Kubernetes read-only API] --> RC[Real telemetry recorder]
+    P & B --> RC
+    RC --> I
     S --> E[Evaluator label store]
     I --> DB[SQLite run and observation index]
     I --> G[Immutable gzip JSONL batches]
@@ -30,7 +40,12 @@ Replay filters both event and arrival timestamps before building a snapshot. For
 
 API responses expose only telemetry and diagnosis. Evaluation labels are a separate file namespace used solely by evaluator-owned code; local OS users with filesystem access can read both stores. The Phase 1 design assumes trusted local execution.
 
-## Phase 2 boundary
+## Phase 2 local integration
 
-Prometheus, OpenTelemetry and Kubernetes event collectors should translate their inputs into the existing typed contracts and call ingestion.ingest. Preserve original event timestamps, actual arrival times, source-specific provenance, units and stable observation identities. Replay, API and investigation continue consuming the same interfaces. No collector or Kubernetes infrastructure is implemented yet.
+The dedicated kind cluster runs a single application image in four independently deployed roles. Gateway forwards checkout requests over Kubernetes DNS, and Checkout invokes Inventory and fictional Payment. Prometheus scrapes low-cardinality HTTP and process metrics. The OpenTelemetry SDK creates server and client spans with W3C propagation; Collector forwards OTLP JSON batches to a bounded in-memory trace receiver. A token-scoped reader polls namespaced Kubernetes workloads and retained events.
 
+The recorder polls all three sources concurrently, applies bounded retries, normalizes into version-1 contracts, preserves earliest observed-at time for duplicates, and records source completeness and collection failures. A local_kubernetes run permits only the three real observation sources. Existing synthetic runs and their serialized forms remain compatible. Run-level final recording summaries are deliberately unavailable in replay snapshots. The real baseline uses process CPU cores and RSS rather than interpreting them as container-limit CPU or memory. It uses P95 for latency and records P50/P99 and cumulative histogram buckets as additional evidence.
+
+Storage remains the same SQLite index and immutable gzip JSONL batches; trace receiver memory is only a bounded transport buffer. No real telemetry is substituted with synthetic values. Local administrator access is required only for lab setup, verified temporary tunnels and minting short-lived reader credentials. Kubernetes reading uses a scoped ServiceAccount with no secrets, exec, write or cluster-wide resource access.
+
+See docs/kubernetes.md for configuration, query semantics, operating procedures and limitations. Phase 3 will add a separate experiment controller and evaluator-owned labels using this recording interface, while preserving the normal traffic and read-only capture workflow.

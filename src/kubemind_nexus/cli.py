@@ -39,8 +39,11 @@ def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(prog="kubemind", description="KubeMind Nexus")
     root.add_argument("--data-dir", type=Path)
     commands = root.add_subparsers(dest="command", required=True)
-    for name in ("init", "doctor", "runs", "demo"):
+    for name in ("init", "runs", "demo"):
         commands.add_parser(name)
+    commands.add_parser("doctor").add_argument("--lab", action="store_true")
+    from .lab.commands import add_commands
+    add_commands(commands)
     simulate = commands.add_parser("simulate")
     simulate.add_argument("--scenario", choices=list(Scenario), default=Scenario.LATENCY)
     simulate.add_argument("--seed", type=int, default=42)
@@ -76,8 +79,19 @@ def main(argv: list[str] | None = None) -> int:
             case "init":
                 output({"data_dir": str(store.root), "status": "initialized"})
             case "doctor":
-                output({"python": sys.version.split()[0], "data_dir": str(store.root),
-                        "storage": "ready", "runs": len(store.runs())})
+                report = {"python": sys.version.split()[0], "data_dir": str(store.root),
+                          "storage": "ready", "runs": len(store.runs())}
+                if args.lab:
+                    from .lab.infrastructure import Lab
+                    report["lab"] = Lab().preflight()
+                    output(report)
+                    return 0 if report["lab"]["ready"] else 1
+                output(report)
+            case "lab":
+                from .lab.commands import execute
+                result, code = execute(args, store)
+                output(result)
+                return code
             case "simulate":
                 config = SimulationConfig(**{key: getattr(args, key) for key in (
                     "scenario", "seed", "duration", "interval", "traffic", "severity", "incident_at"

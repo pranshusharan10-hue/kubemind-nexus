@@ -15,7 +15,7 @@ from uuid import UUID, uuid4
 from pydantic import ValidationError
 
 from .config import InvalidBundle, NotFound
-from .models import TELEMETRY, Run, Telemetry
+from .models import TELEMETRY, Run, Source, Telemetry
 
 
 def timestamp(value: datetime) -> str:
@@ -79,9 +79,13 @@ class Store:
     def ingest(self, run: Run, observations: Iterable[Telemetry]) -> int:
         # Validate all input before writing. Serialized writers make duplicate checks atomic.
         unique: dict[UUID, Telemetry] = {}
+        sources = (
+            {Source.KUBERNETES, Source.PROMETHEUS, Source.OPENTELEMETRY}
+            if run.source == Source.LOCAL_KUBERNETES else {run.source}
+        )
         for item in observations:
             item = TELEMETRY.validate_python(item)
-            if item.run_id != run.run_id or item.source != run.source:
+            if item.run_id != run.run_id or item.source not in sources:
                 raise InvalidBundle("Observation run or source differs from run metadata")
             old = unique.get(item.observation_id)
             if old is not None and old != item:

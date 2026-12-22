@@ -35,7 +35,8 @@ class Replay:
         if window_seconds is not None and window_seconds < 0:
             raise ValueError("window must be nonnegative")
         start = self.at - timedelta(seconds=window_seconds) if window_seconds is not None else None
-        return Snapshot(self.store.run(self.run_id), self.at, tuple(self.store.query(
+        run = self.store.run(self.run_id).model_copy(update={"recording": None})
+        return Snapshot(run, self.at, tuple(self.store.query(
             self.run_id, start=start, available_at=self.at, service=service,
         )))
 

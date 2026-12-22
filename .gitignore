@@ -23,3 +23,16 @@ dist/
 htmlcov/
 .env.*
 !.env.example
+/.lab/
+/tools/
+/artifacts/
+*.exe
+*.kubeconfig
+kubeconfig*
+*.pem
+*.key
+*.token
+/secrets/
+/.kube/
+*.pfx
+*.p12
