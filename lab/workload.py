@@ -1,5 +1,6 @@
 """Small instrumented e-commerce roles and bounded OTLP JSON receiver."""
 
+import asyncio
 import json
 import logging
 import os
@@ -12,6 +13,7 @@ from uuid import uuid4
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
 from opentelemetry import trace
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 from opentelemetry.propagate import extract, inject
@@ -21,6 +23,7 @@ from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from opentelemetry.trace import SpanKind, Status, StatusCode
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, generate_latest
 from pydantic import BaseModel, ConfigDict, Field
+from faults import FaultState, TARGETS, revision_delay, start_control
 
 ROLE = os.environ.get("SERVICE_ROLE", "gateway")
 VERSION = "0.2.0"
@@ -57,15 +60,21 @@ if ROLE in SERVICES:
     ))
     trace.set_tracer_provider(provider)
 tracer = trace.get_tracer("kubemind-nexus.shop")
+fault_state = FaultState()
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    async with httpx.AsyncClient(timeout=httpx.Timeout(2.0), limits=httpx.Limits(
-        max_connections=32, max_keepalive_connections=16,
-    ), trust_env=False) as client:
-        app.state.client = client
-        yield
+    close_control = start_control(fault_state) if ROLE in TARGETS else None
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(2.0), limits=httpx.Limits(
+            max_connections=32, max_keepalive_connections=16,
+        ), trust_env=False) as client:
+            app.state.client = client
+            yield
+    finally:
+        if close_control:
+            close_control()
     if provider:
         provider.force_flush(timeout_millis=5000)
         provider.shutdown()
@@ -102,7 +111,12 @@ async def instrument(request: Request, call_next):
         attributes={"http.request.method": "POST", "http.route": PATHS[ROLE]},
     ) as span:
         try:
-            response = await call_next(request)
+            delay = revision_delay() if ROLE in TARGETS else 0
+            if delay:
+                await asyncio.sleep(delay)
+            response = (JSONResponse({"detail": "Service unavailable"}, status_code=503)
+                        if ROLE in TARGETS and await fault_state.apply()
+                        else await call_next(request))
             code = response.status_code
             return response
         finally:

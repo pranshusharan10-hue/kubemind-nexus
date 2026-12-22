@@ -44,6 +44,8 @@ def parser() -> argparse.ArgumentParser:
     commands.add_parser("doctor").add_argument("--lab", action="store_true")
     from .lab.commands import add_commands
     add_commands(commands)
+    from .experiments.commands import add_commands as add_experiments
+    add_experiments(commands)
     simulate = commands.add_parser("simulate")
     simulate.add_argument("--scenario", choices=list(Scenario), default=Scenario.LATENCY)
     simulate.add_argument("--seed", type=int, default=42)
@@ -90,6 +92,11 @@ def main(argv: list[str] | None = None) -> int:
             case "lab":
                 from .lab.commands import execute
                 result, code = execute(args, store)
+                output(result)
+                return code
+            case "experiments":
+                from .experiments.commands import dispatch
+                result, code = dispatch(args, store)
                 output(result)
                 return code
             case "simulate":

@@ -218,7 +218,7 @@ class Lab:
         self.verify()
         # Docker's layer cache avoids rebuilding unchanged dependencies and source.
         fingerprint = hashlib.sha256()
-        for filename in ("Dockerfile", "requirements.txt", "workload.py"):
+        for filename in ("Dockerfile", "requirements.txt", "workload.py", "faults.py"):
             fingerprint.update((self.root / "lab" / filename).read_bytes())
         build_hash = fingerprint.hexdigest()
         built = self.state / "built-image"
@@ -289,11 +289,12 @@ class Lab:
 
     @contextmanager
     def forward(self, service: str, port: int):
-        if service not in {"gateway", "prometheus", "collector", "trace-store"}:
+        control = service in {"checkout", "inventory", "payment"} and port == 8081
+        if not control and service not in {"gateway", "prometheus", "collector", "trace-store"}:
             raise LabError("Unsupported forward target")
         self.verify()
         args = [*self.kubectl_args(), "port-forward", "--address", "127.0.0.1",
-                f"service/{service}", f":{port}"]
+                f"{'deployment' if control else 'service'}/{service}", f":{port}"]
         with tempfile.TemporaryFile(mode="w+b", dir=self.state) as log:
             proc = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT)
             try:

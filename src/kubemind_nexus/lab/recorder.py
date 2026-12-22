@@ -33,13 +33,17 @@ def retry(poll: Poll, run_id: UUID, started: datetime) -> tuple[list[Telemetry],
 
 
 def record(store: Store, polls: dict[Source, Poll], duration: int, interval: int,
-           stop: Event | None = None, *, drain_seconds: int = 5) -> Run:
+           stop: Event | None = None, *, drain_seconds: int = 5,
+           run_id: UUID | None = None, started_event: Event | None = None,
+           finish: Event | None = None) -> Run:
     if not 1 <= duration <= 600 or not 1 <= interval <= 60:
         raise ValueError("Capture duration must be 1–600 seconds and interval 1–60 seconds")
     stop = stop or Event()
     started = datetime.now(UTC)
     deadline = time.monotonic() + duration
-    run_id = uuid4()
+    run_id = run_id or uuid4()
+    if started_event:
+        started_event.set()
     observations: dict[UUID, Telemetry] = {}
     success = dict.fromkeys(SOURCES, 0)
     failure = dict.fromkeys(SOURCES, 0)
@@ -76,7 +80,7 @@ def record(store: Store, polls: dict[Source, Poll], duration: int, interval: int
                     else:
                         gather(source, [], ["Source not configured"], False)
                 remaining = deadline-time.monotonic()
-                if remaining <= 0:
+                if remaining <= 0 or (finish and finish.is_set()):
                     break
                 if stop.wait(min(remaining, max(0, interval-(time.monotonic()-tick)))):
                     interrupted = True

@@ -31,13 +31,15 @@ def execute(args, store) -> tuple[object, int]:
     lab = Lab()
     match args.lab_command:
         case "up":
-            lab.up()
-            deadline = time.monotonic() + 45
-            while True:
-                report = workflow.status(lab)
-                if report["ready"] or time.monotonic() >= deadline:
-                    return report, 0 if report["ready"] else 1
-                time.sleep(3)
+            from ..experiments.checkpoint import locked
+            with locked(lab.state):
+                lab.up()
+                deadline = time.monotonic() + 45
+                while True:
+                    report = workflow.status(lab)
+                    if report["ready"] or time.monotonic() >= deadline:
+                        return report, 0 if report["ready"] else 1
+                    time.sleep(3)
         case "status":
             report = workflow.status(lab)
             return report, 0 if report["ready"] else 1
@@ -54,7 +56,9 @@ def execute(args, store) -> tuple[object, int]:
             result = workflow.demo(lab, store, args.duration, args.interval, config)
             return result, 0 if result["run"].recording.status == "complete" else 1
         case "down":
-            lab.down()
+            from ..experiments.checkpoint import locked
+            with locked(lab.state):
+                lab.down()
             return {"cluster": "kubemind-nexus", "status": "deleted"}, 0
     raise ValueError("Unknown lab command")
 
