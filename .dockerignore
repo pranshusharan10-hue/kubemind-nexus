@@ -1,0 +1,17 @@
+local-reference/
+*.[pP][pP][tT][xX]
+*.[pP][pP][tT]
+~$*
+.git/
+.venv/
+.env
+data/
+**/__pycache__/
+.pytest_cache/
+.ruff_cache/
+.uv-cache/
+.uv-python/
+*.jsonl.gz
+*.sqlite*
+*.db
+.env.*
