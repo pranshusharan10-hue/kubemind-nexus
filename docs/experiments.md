@@ -52,7 +52,7 @@ After engineering implementation of Phases 4, 5 and 6, run the following standal
 & .venv/Scripts/kubemind.exe experiments report --profile full --seed 42
 ```
 
-Subsequent phases must expose independent PowerShell CLI entry points for model training and benchmarking, using explicit dataset/seed selection and development-only labels. After complete dataset validation and model selection, run the held-out baseline evaluation with `experiments report --profile full --seed 42 --split test` and the corresponding final evaluation command implemented in the later engineering phases. Final research results remain explicitly pending full dataset generation and validation.
+Phase 4 provides independent offline PowerShell CLI entry points for dataset audit, features, model training, benchmarking, trace sampling, ablation, held-out evaluation and report generation. After complete dataset validation, `& .venv/Scripts/kubemind.exe analysis pipeline --profile full --seed 42 --final` runs the resumable workflow; individual commands and the frozen selection protocol are documented in [intelligence.md](intelligence.md). The existing `experiments report --profile full --seed 42 --split test` remains available for the Phase 3 baseline report. Final research results remain explicitly pending full dataset generation and validation.
 
 ## Dataset and quality
 

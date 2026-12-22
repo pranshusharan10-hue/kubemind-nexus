@@ -87,6 +87,16 @@ The local lab supports bounded application latency, errors, CPU computation, con
 
 The 72-case research study is deferred until the engineering implementation of Phases 4, 5 and 6 is complete. Engineering uses existing recorded telemetry and deterministic fixtures. The existing full-42 checkpoint is retained. When ready for deferred dataset generation, `experiments resume --profile full --seed 42 --retry-failed` skips valid cases and retries failed cases. See the experiment guide for bounded standalone revision diagnostics. Holdout reports require `--split test`. Valid real recordings use the existing telemetry store; evaluator labels and checkpoints are under the ignored data/experiments/v1 directory. Final research results remain pending full dataset generation and validation.
 
+## Phase 4 offline investigation
+
+Dynamic trace graphs, robust temporal features, explainable localization, CPU-only Logistic Regression and Random Forest, hybrid comparison, abstention, trace retention and ablation infrastructure are implemented. Run the available-recording pipeline without Kubernetes:
+
+```powershell
+& .venv/Scripts/kubemind.exe analysis pipeline --profile available --seed 42
+```
+
+See [Phase 4 intelligence and evaluation](docs/intelligence.md) for current preliminary measurements, API contracts, safe model handling and the deferred full-dataset PowerShell workflow. Model fitting and final research results are pending sufficient validated independent runs.
+
 ## API
 
 Start with `uv run kubemind serve`. Local API at http://127.0.0.1:8000, interactive Swagger at http://127.0.0.1:8000/docs. Telemetry and analysis requests require the timezone-aware `at` replay parameter. For example:
@@ -107,5 +117,5 @@ See [architecture](docs/architecture.md), [development progress](docs/progress.m
 
 ## Limitations
 
-KubeMind Nexus targets a single-machine local lab. Prometheus process measurements differ from container-limit metrics. Trace storage before recording is bounded and can lose data on restart; missing and incomplete evidence is explicitly reported. Statistical deviations cannot establish causation, and sustained patterns can adapt into the rolling baseline. Controlled application-level experiments are implemented. Graph reconstruction, advanced ML, dashboard and external benchmarks are planned in later phases.
+KubeMind Nexus targets a single-machine local lab. Prometheus process measurements differ from container-limit metrics. Trace storage before recording is bounded and can lose data on restart; missing and incomplete evidence is explicitly reported. Statistical deviations cannot establish causation, and sustained patterns can adapt into the rolling baseline. Controlled application-level experiments and offline graph investigation are implemented. Dashboard development and external benchmarks are planned in later phases.
 

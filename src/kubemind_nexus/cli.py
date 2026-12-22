@@ -46,6 +46,8 @@ def parser() -> argparse.ArgumentParser:
     add_commands(commands)
     from .experiments.commands import add_commands as add_experiments
     add_experiments(commands)
+    from .analysis.commands import add_commands as add_analysis
+    add_analysis(commands)
     simulate = commands.add_parser("simulate")
     simulate.add_argument("--scenario", choices=list(Scenario), default=Scenario.LATENCY)
     simulate.add_argument("--seed", type=int, default=42)
@@ -99,6 +101,9 @@ def main(argv: list[str] | None = None) -> int:
                 result, code = dispatch(args, store)
                 output(result)
                 return code
+            case "analysis":
+                from .analysis.commands import dispatch
+                output(dispatch(args, store))
             case "simulate":
                 config = SimulationConfig(**{key: getattr(args, key) for key in (
                     "scenario", "seed", "duration", "interval", "traffic", "severity", "incident_at"

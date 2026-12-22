@@ -44,11 +44,15 @@ PROCESS_FLOORS = {
 def detect(snapshot: Snapshot) -> list[Finding]:
     series: dict[tuple[str, Measurement], list[Metric]] = defaultdict(list)
     services: dict[str, datetime] = {}
-    for item in snapshot.observations:
+    seen = set()
+    for item in sorted(snapshot.observations, key=lambda o: (o.observed_at, str(o.observation_id))):
+        if item.event_time > snapshot.at or item.observed_at > snapshot.at or item.observation_id in seen:
+            continue
+        seen.add(item.observation_id)
         if isinstance(item, Service):
-            services.setdefault(item.service, item.event_time)
+            services[item.service] = min(services.get(item.service, item.event_time), item.event_time)
         elif isinstance(item, Metric):
-            services.setdefault(item.service, item.event_time)
+            services[item.service] = min(services.get(item.service, item.event_time), item.event_time)
             series[item.service, item.measurement].append(item)
     cadence = timedelta(seconds=snapshot.run.sampling_interval_seconds)
     findings = []

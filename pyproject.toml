@@ -12,6 +12,9 @@ dependencies = [
     "pydantic==2.11.4",
     "uvicorn==0.34.2",
     "python-dotenv==1.1.0",
+    "numpy==2.2.6",
+    "scikit-learn==1.6.1",
+    "matplotlib==3.10.3",
 ]
 
 [dependency-groups]
